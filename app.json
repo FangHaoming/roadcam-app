@@ -4,6 +4,23 @@
     "slug": "roadcam-app",
     "version": "1.0.0",
     "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用于录制随身视频",
+          "microphonePermission": "用于录制视频时收录声音",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "用于将录制视频保存到相册",
+          "photosPermission": "用于将录制视频保存到相册"
+        }
+      ]
+    ],
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
@@ -13,9 +30,15 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "用于录制随身视频",
+        "NSMicrophoneUsageDescription": "用于录制视频时收录声音",
+        "NSPhotoLibraryAddUsageDescription": "用于保存录制视频"
+      }
     },
     "android": {
+      "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"

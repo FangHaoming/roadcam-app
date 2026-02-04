@@ -1,0 +1,283 @@
+import { Video, ResizeMode } from 'expo-av';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  Alert,
+  RefreshControl,
+} from 'react-native';
+import { useApp } from '../context/AppContext';
+import type { VideoRecord } from '../types';
+
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+function formatDate(ts: number): string {
+  const d = new Date(ts);
+  return d.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+function VideoItem({
+  item,
+  selected,
+  onToggleSelect,
+  onToggleProtected,
+  onExport,
+  isSelectionMode,
+}: {
+  item: VideoRecord;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onToggleProtected: () => void;
+  onExport: () => void;
+  isSelectionMode: boolean;
+}) {
+  return (
+    <View style={styles.item}>
+      <TouchableOpacity
+        style={styles.itemInner}
+        onLongPress={isSelectionMode ? undefined : onToggleProtected}
+        onPress={isSelectionMode ? onToggleSelect : undefined}
+        activeOpacity={0.8}
+      >
+        <Video
+          source={{ uri: item.uri }}
+          style={styles.thumbnail}
+          useNativeControls
+          resizeMode={ResizeMode.CONTAIN}
+          shouldPlay={false}
+          isLooping={false}
+        />
+        <View style={styles.itemInfo}>
+          <Text style={styles.itemDate}>{formatDate(item.createdAt)}</Text>
+          <Text style={styles.itemDuration}>{formatDuration(item.duration)}</Text>
+          {item.protected && (
+            <View style={styles.protectedBadge}>
+              <Text style={styles.protectedText}>已保护</Text>
+            </View>
+          )}
+          {!isSelectionMode && (
+            <TouchableOpacity style={styles.exportBtn} onPress={onExport}>
+              <Text style={styles.exportText}>存到相册</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {isSelectionMode && (
+          <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
+            <Text style={styles.checkboxText}>{selected ? '✓' : ''}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+type SortOrder = 'asc' | 'desc';
+
+export default function VideoListScreen() {
+  const { videos, refreshVideos, setProtectedByIds, toggleProtected, exportVideoToGallery } = useApp();
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+
+  const sortedVideos = useMemo(() => {
+    return [...videos].sort((a, b) =>
+      sortOrder === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt
+    );
+  }, [videos, sortOrder]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await refreshVideos();
+    setRefreshing(false);
+  }, [refreshVideos]);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const markSelectedProtected = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    await setProtectedByIds([...selectedIds], true);
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+  }, [selectedIds, setProtectedByIds]);
+
+  const markSelectedUnprotected = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    await setProtectedByIds([...selectedIds], false);
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+  }, [selectedIds, setProtectedByIds]);
+
+  const exitSelectionMode = useCallback(() => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  }, []);
+
+  const handleExport = useCallback(
+    (item: VideoRecord) => {
+      Alert.alert('保存到相册', '将此视频移到系统相册并从应用中删除？', [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '确定',
+          style: 'destructive',
+          onPress: () => {
+            exportVideoToGallery(item.id);
+          },
+        },
+      ]);
+    },
+    [exportVideoToGallery]
+  );
+
+  const handleToggleProtected = useCallback(
+    (item: VideoRecord) => {
+      if (selectionMode) {
+        toggleSelect(item.id);
+      } else {
+        toggleProtected(item.id);
+      }
+    },
+    [selectionMode, toggleSelect, toggleProtected]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: VideoRecord }) => (
+      <VideoItem
+        item={item}
+        selected={selectedIds.has(item.id)}
+        onToggleSelect={() => toggleSelect(item.id)}
+        onToggleProtected={() => handleToggleProtected(item)}
+        onExport={() => handleExport(item)}
+        isSelectionMode={selectionMode}
+      />
+    ),
+    [selectedIds, selectionMode, toggleSelect, handleToggleProtected, handleExport]
+  );
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>录制列表</Text>
+        {!selectionMode ? (
+          <View style={styles.headerRow}>
+            <TouchableOpacity
+              onPress={() => setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'))}
+              style={styles.headerBtn}
+            >
+              <Text style={styles.headerBtnText}>
+                {sortOrder === 'asc' ? '↑ 正序' : '↓ 倒序'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setSelectionMode(true)} style={styles.headerBtn}>
+              <Text style={styles.headerBtnText}>批量保护</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.headerRow}>
+            <TouchableOpacity onPress={exitSelectionMode} style={styles.headerBtn}>
+              <Text style={styles.headerBtnText}>取消</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={markSelectedProtected}
+              disabled={selectedIds.size === 0}
+              style={[styles.headerBtn, selectedIds.size === 0 && styles.headerBtnDisabled]}
+            >
+              <Text style={styles.headerBtnText}>标记保护 ({selectedIds.size})</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={markSelectedUnprotected}
+              disabled={selectedIds.size === 0}
+              style={[styles.headerBtn, selectedIds.size === 0 && styles.headerBtnDisabled]}
+            >
+              <Text style={styles.headerBtnText}>取消保护</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+      <FlatList
+        data={sortedVideos}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>暂无录制视频</Text>
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#111' },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
+  title: { fontSize: 18, fontWeight: '600', color: '#fff' },
+  headerRow: { flexDirection: 'row', gap: 8 },
+  headerBtn: { paddingVertical: 8, paddingHorizontal: 12 },
+  headerBtnDisabled: { opacity: 0.5 },
+  headerBtnText: { color: '#64b5f6', fontSize: 14 },
+  list: { padding: 8, paddingBottom: 24 },
+  item: { marginBottom: 12 },
+  itemInner: { position: 'relative', borderRadius: 8, overflow: 'hidden', backgroundColor: '#222' },
+  thumbnail: { width: '100%', height: 200, backgroundColor: '#000' },
+  itemInfo: { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemDate: { color: '#ccc', fontSize: 14 },
+  itemDuration: { color: '#999', fontSize: 14 },
+  protectedBadge: { marginLeft: 'auto', backgroundColor: '#2e7d32', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
+  protectedText: { color: '#fff', fontSize: 12 },
+  exportBtn: {
+    marginLeft: 'auto',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#64b5f6',
+  },
+  exportText: { color: '#64b5f6', fontSize: 12 },
+  checkbox: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#fff',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkboxSelected: { backgroundColor: '#1976d2', borderColor: '#1976d2' },
+  checkboxText: { color: '#fff', fontSize: 16 },
+  empty: { padding: 48, alignItems: 'center' },
+  emptyText: { color: '#666', fontSize: 16 },
+});
