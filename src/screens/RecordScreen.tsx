@@ -3,18 +3,10 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Brightness from 'expo-brightness';
 import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useApp } from '../context/AppContext';
+import { startBackgroundRecording, stopBackgroundRecording, type BackgroundRecordingHandle } from '../native/backgroundRecorder';
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -46,6 +38,9 @@ export default function RecordScreen() {
   const [zoom, setZoom] = useState(0);
   const zoomRef = useRef(0);
   zoomRef.current = zoom;
+
+  // Android 后台锁屏录制
+  const [bgHandle, setBgHandle] = useState<BackgroundRecordingHandle | null>(null);
 
   /** 防误触：长按停止录制的进度 0–1 */
   const [stopHoldProgress, setStopHoldProgress] = useState(0);
@@ -127,7 +122,7 @@ export default function RecordScreen() {
     return () => stopSegmentTimer();
   }, [recordingStatus, stopSegmentTimer, clearStopHoldTimer]);
 
-  // 录制时保持屏幕常亮，并将亮度调到极低，模拟“熄屏录制”
+  // 前台分段录制时保持屏幕常亮，并将亮度调到极低，模拟“熄屏录制”
   useEffect(() => {
     let cancelled = false;
     const tag = 'roadcam-recording';
@@ -249,6 +244,42 @@ export default function RecordScreen() {
     clearStopHoldTimer();
   }, [clearStopHoldTimer]);
 
+  // Android 后台录制控制（锁屏后继续录制）
+  const handleStartBackground = useCallback(async () => {
+    if (Platform.OS !== 'android') return;
+    if (bgHandle) {
+      Alert.alert('提示', '后台录制已在进行中');
+      return;
+    }
+    try {
+      const handle = await startBackgroundRecording();
+      if (!handle) {
+        Alert.alert('后台录制不可用', '当前设备或构建不支持后台录制模块');
+        return;
+      }
+      setBgHandle(handle);
+      Alert.alert('后台录制已开始', '你可以按电源键锁屏，录制会在后台继续进行。');
+    } catch (e) {
+      console.error('start background recording failed', e);
+      Alert.alert('后台录制失败', e instanceof Error ? e.message : String(e));
+    }
+  }, [bgHandle]);
+
+  const handleStopBackground = useCallback(async () => {
+    if (!bgHandle) return;
+    try {
+      await stopBackgroundRecording();
+      const durationSec = Math.max(1, Math.floor((Date.now() - bgHandle.startedAt) / 1000));
+      // 将后台录制的视频纳入现有存储体系
+      await addVideo(bgHandle.filePath, durationSec);
+      setBgHandle(null);
+      Alert.alert('后台录制已停止', '视频已保存到应用内列表。');
+    } catch (e) {
+      console.error('stop background recording failed', e);
+      Alert.alert('停止失败', e instanceof Error ? e.message : String(e));
+    }
+  }, [addVideo, bgHandle]);
+
   if (!camPerm) {
     return (
       <View style={styles.centered}>
@@ -304,32 +335,50 @@ export default function RecordScreen() {
               </View>
             )}
             <View style={styles.controlsBottom}>
-          {recordingStatus === 'idle' && (
-            <TouchableOpacity style={styles.recordBtn} onPress={handleStart}>
-              <Text style={styles.recordBtnText}>开始</Text>
-            </TouchableOpacity>
-          )}
-          {recordingStatus === 'recording' && (
-            <Pressable
-              style={({ pressed }) => [styles.stopBtn, pressed && styles.stopBtnPressed]}
-              onPressIn={handleStopPressIn}
-              onPressOut={handleStopPressOut}
-            >
-              <View style={styles.stopBtnInner}>
-                <View
-                  style={[
-                    styles.stopBtnProgress,
-                    { width: `${Math.round(stopHoldProgress * 100)}%` },
+              {/* 前台分段录制按钮（仅在未进行后台录制时可用） */}
+              {!bgHandle && recordingStatus === 'idle' && (
+                <TouchableOpacity style={styles.recordBtn} onPress={handleStart}>
+                  <Text style={styles.recordBtnText}>开始</Text>
+                </TouchableOpacity>
+              )}
+              {!bgHandle && recordingStatus === 'recording' && (
+                <Pressable
+                  style={({ pressed }: { pressed: boolean }) => [
+                    styles.stopBtn,
+                    pressed && styles.stopBtnPressed,
                   ]}
-                />
-                <Text style={styles.controlBtnText}>
-                  {stopHoldProgress > 0
-                    ? `松开取消 ${Math.round((1 - stopHoldProgress) * STOP_HOLD_DURATION_MS / 1000)}s`
-                    : '长按 1.5 秒停止'}
-                </Text>
-              </View>
-            </Pressable>
-          )}
+                  onPressIn={handleStopPressIn}
+                  onPressOut={handleStopPressOut}
+                >
+                  <View style={styles.stopBtnInner}>
+                    <View
+                      style={[
+                        styles.stopBtnProgress,
+                        { width: `${Math.round(stopHoldProgress * 100)}%` },
+                      ]}
+                    />
+                    <Text style={styles.controlBtnText}>
+                      {stopHoldProgress > 0
+                        ? `松开取消 ${Math.round(
+                            ((1 - stopHoldProgress) * STOP_HOLD_DURATION_MS) / 1000
+                          )}s`
+                        : '长按 1.5 秒停止'}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
+
+              {/* Android 专用：后台锁屏录制按钮 */}
+              {Platform.OS === 'android' && (
+                <TouchableOpacity
+                  style={[styles.bgRecordBtn, bgHandle && styles.bgRecordBtnActive]}
+                  onPress={bgHandle ? handleStopBackground : handleStartBackground}
+                >
+                  <Text style={styles.bgRecordBtnText}>
+                    {bgHandle ? '停止后台录制' : '后台锁屏录制'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </View>
@@ -409,6 +458,23 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 24,
   },
   controlBtnText: { color: '#fff', fontSize: 16, zIndex: 1 },
+  bgRecordBtn: {
+    marginLeft: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#64b5f6',
+    backgroundColor: 'rgba(100, 181, 246, 0.1)',
+  },
+  bgRecordBtnActive: {
+    borderColor: '#ffb300',
+    backgroundColor: 'rgba(255, 179, 0, 0.15)',
+  },
+  bgRecordBtnText: {
+    color: '#64b5f6',
+    fontSize: 14,
+  },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   message: { textAlign: 'center', marginBottom: 16, fontSize: 16 },
   permBtn: { backgroundColor: '#1976d2', paddingVertical: 12, paddingHorizontal: 24, borderRadius: 8 },
