@@ -13,6 +13,9 @@ import {
 import { useApp } from '../context/AppContext';
 import { getFreeSpaceBytes } from '../services/storageService';
 
+const VIDEO_QUALITY_OPTIONS = ['2160p', '1080p', '720p', '480p', '4:3'] as const;
+type VideoQualityOption = (typeof VIDEO_QUALITY_OPTIONS)[number];
+
 export default function SettingsScreen() {
   const navigation = useNavigation();
   const { settings, setSettings, videos } = useApp();
@@ -24,6 +27,8 @@ export default function SettingsScreen() {
   );
   const [spaceInput, setSpaceInput] = useState(String(settings.minFreeSpaceMB));
   const [wideAngleInput, setWideAngleInput] = useState(settings.useWideAngle);
+  const [videoQualityInput, setVideoQualityInput] =
+    useState<VideoQualityOption>(settings.videoQuality);
 
   useEffect(() => {
     setSegInput(String(settings.segmentDurationSeconds));
@@ -31,7 +36,15 @@ export default function SettingsScreen() {
     setDurationInput(String(Math.floor(settings.maxTotalDurationSeconds / 60)));
     setSpaceInput(String(settings.minFreeSpaceMB));
     setWideAngleInput(settings.useWideAngle);
-  }, [settings.segmentDurationSeconds, settings.maxVideoCount, settings.maxTotalDurationSeconds, settings.minFreeSpaceMB, settings.useWideAngle]);
+    setVideoQualityInput(settings.videoQuality);
+  }, [
+    settings.segmentDurationSeconds,
+    settings.maxVideoCount,
+    settings.maxTotalDurationSeconds,
+    settings.minFreeSpaceMB,
+    settings.useWideAngle,
+    settings.videoQuality,
+  ]);
 
   const handleSave = useCallback(() => {
     const seg = parseInt(segInput, 10);
@@ -60,9 +73,10 @@ export default function SettingsScreen() {
       maxTotalDurationSeconds: duration * 60,
       minFreeSpaceMB: space,
       useWideAngle: wideAngleInput,
+      videoQuality: videoQualityInput,
     });
     Alert.alert('已保存', '设置已生效');
-  }, [segInput, countInput, durationInput, spaceInput, wideAngleInput, setSettings]);
+  }, [segInput, countInput, durationInput, spaceInput, wideAngleInput, videoQualityInput, setSettings]);
 
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
@@ -128,6 +142,33 @@ export default function SettingsScreen() {
           />
         </View>
         <Text style={styles.hint}>10–3600 秒，建议 60 秒以上</Text>
+        <View style={[styles.row, { alignItems: 'flex-start' }]}>
+          <Text style={styles.label}>视频分辨率</Text>
+          <View style={styles.qualityOptions}>
+            {VIDEO_QUALITY_OPTIONS.map((q) => (
+              <TouchableOpacity
+                key={q}
+                style={[
+                  styles.qualityChip,
+                  videoQualityInput === q && styles.qualityChipActive,
+                ]}
+                onPress={() => setVideoQualityInput(q)}
+              >
+                <Text
+                  style={[
+                    styles.qualityChipText,
+                    videoQualityInput === q && styles.qualityChipTextActive,
+                  ]}
+                >
+                  {q === '2160p' ? '4K' : q}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+        <Text style={styles.hint}>
+          分辨率越高，画质越好但占用空间越大；若设备不支持，会自动选择最高可用档位
+        </Text>
       </View>
 
       <View style={styles.section}>
@@ -208,4 +249,32 @@ const styles = StyleSheet.create({
   hint: { color: '#666', fontSize: 12, marginTop: 4 },
   headerSaveBtn: { marginRight: 16, paddingVertical: 8, paddingHorizontal: 4 },
   headerSaveBtnText: { color: '#64b5f6', fontSize: 16, fontWeight: '600' },
+  qualityOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+    maxWidth: 220,
+  },
+  qualityChip: {
+    borderWidth: 1,
+    borderColor: '#555',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 4,
+    backgroundColor: '#222',
+  },
+  qualityChipActive: {
+    borderColor: '#64b5f6',
+    backgroundColor: '#1e3a5f',
+  },
+  qualityChipText: {
+    color: '#ccc',
+    fontSize: 13,
+  },
+  qualityChipTextActive: {
+    color: '#fff',
+    fontWeight: '600',
+  },
 });

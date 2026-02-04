@@ -283,17 +283,18 @@ export default function RecordScreen() {
         <View style={styles.gestureWrap}>
           <View style={styles.cameraWrap}>
             <CameraView
-          ref={cameraRef}
-          style={styles.camera}
-          facing="back"
-          mode="video"
-          zoom={zoom}
-          active={isFocused || recordingStatus === 'recording'}
-          mute={false}
-          {...(Platform.OS === 'ios' && useWideAngle
-            ? { selectedLens: 'builtInUltraWideCamera' as const }
-            : {})}
-        />
+              ref={cameraRef}
+              style={styles.camera}
+              facing="back"
+              mode="video"
+              zoom={zoom}
+              active={isFocused || recordingStatus === 'recording'}
+              mute={false}
+              videoQuality={settings.videoQuality}
+              {...(Platform.OS === 'ios' && useWideAngle
+                ? { selectedLens: 'builtInUltraWideCamera' as const }
+                : {})}
+            />
           </View>
           <View style={styles.overlay}>
             {recordingStatus === 'recording' && (

@@ -24,6 +24,8 @@ export interface AppSettings {
   minFreeSpaceMB: number;
   /** 是否使用广角镜头（iOS: ultra-wide） */
   useWideAngle: boolean;
+  /** 视频分辨率（画质），参考 expo-camera 的 VideoQuality */
+  videoQuality: '2160p' | '1080p' | '720p' | '480p' | '4:3';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxTotalDurationSeconds: 3600 * 24, // 24 小时
   minFreeSpaceMB: 500,
   useWideAngle: true,
+  videoQuality: '1080p',
 };
 
 export type RecordingStatus = 'idle' | 'recording' | 'paused';
