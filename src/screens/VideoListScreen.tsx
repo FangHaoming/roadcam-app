@@ -24,6 +24,7 @@ function formatDate(ts: number): string {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
   });
 }
 function VideoItem({
@@ -58,8 +59,11 @@ function VideoItem({
           isLooping={false}
         />
         <View style={styles.itemInfo}>
-          <Text style={styles.itemDate}>{formatDate(item.createdAt)}</Text>
-          <Text style={styles.itemDuration}>{formatDuration(item.duration)}</Text>
+          <View style={styles.itemTimeBlock}>
+            <Text style={styles.itemDate}>开始 {formatDate(item.createdAt)}</Text>
+            <Text style={styles.itemDate}>结束 {formatDate(item.createdAt + item.duration * 1000)}</Text>
+            <Text style={styles.itemDuration}>时长 {formatDuration(item.duration)}</Text>
+          </View>
           {item.protected && (
             <View style={styles.protectedBadge}>
               <Text style={styles.protectedText}>已保护</Text>
@@ -250,6 +254,7 @@ const styles = StyleSheet.create({
   itemInner: { position: 'relative', borderRadius: 8, overflow: 'hidden', backgroundColor: '#222' },
   thumbnail: { width: '100%', height: 200, backgroundColor: '#000' },
   itemInfo: { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemTimeBlock: { flex: 1 },
   itemDate: { color: '#ccc', fontSize: 14 },
   itemDuration: { color: '#999', fontSize: 14 },
   protectedBadge: { marginLeft: 'auto', backgroundColor: '#2e7d32', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
