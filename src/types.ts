@@ -38,3 +38,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export type RecordingStatus = 'idle' | 'recording' | 'paused';
+
+/** 远程直播角色 */
+export type LiveRole = 'broadcaster' | 'viewer' | null;
+
+/** 远程直播连接状态 */
+export type LiveConnectionState = 'idle' | 'connecting' | 'connected' | 'failed' | 'disconnected';

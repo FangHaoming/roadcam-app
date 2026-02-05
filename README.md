@@ -18,6 +18,11 @@
    - iOS：使用 `builtInUltraWideCamera`
    - Android：使用默认后摄（系统无超广角 API 时）
 
+4. **远程直播（WebRTC）**
+   - 「直播」Tab：可作为 **摄像头** 开启直播（生成房间号），或作为 **观看端** 输入房间号观看
+   - 需单独运行信令服务（见 `server/README.md`），并配置 `src/config/live.ts` 中的 `SIGNALING_URL`
+   - **注意**：远程直播依赖 `react-native-webrtc`，需使用 **开发构建**（`npx expo prebuild` + `npx expo run:ios` / `run:android`），无法在 Expo Go 中运行
+
 ## 运行
 
 - 推荐 Node 20+（若报引擎警告可用 `nvm use 20`）
@@ -33,6 +38,10 @@
 - `src/screens/RecordScreen.tsx` - 录制页：相机、广角开关、开始/暂停/停止
 - `src/screens/VideoListScreen.tsx` - 视频列表、批量保护
 - `src/screens/SettingsScreen.tsx` - 每段时长、最大数量、最大总时长、最低剩余空间、广角开关
+- `src/screens/LiveScreen.tsx` - 远程直播：作为摄像头推流 / 观看端拉流
+- `src/context/LiveContext.tsx` - WebRTC 信令与 PeerConnection
+- `src/config/live.ts` - 信令地址、STUN/TURN 配置
+- `server/` - 信令服务器（Node + ws），部署到腾讯云后可实现跨网远程观看
 
 ## 设置说明
 
@@ -49,3 +58,5 @@
 - expo-file-system（存储与 metadata）
 - @react-navigation/bottom-tabs
 - AsyncStorage（设置持久化）
+- react-native-webrtc（远程直播，需开发构建）
+- 信令：Node + ws（见 `server/`）
