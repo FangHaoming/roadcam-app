@@ -33,6 +33,7 @@ function VideoItem({
   onToggleSelect,
   onToggleProtected,
   onExport,
+  onDelete,
   isSelectionMode,
 }: {
   item: VideoRecord;
@@ -40,6 +41,7 @@ function VideoItem({
   onToggleSelect: () => void;
   onToggleProtected: () => void;
   onExport: () => void;
+  onDelete: () => void;
   isSelectionMode: boolean;
 }) {
   return (
@@ -70,9 +72,14 @@ function VideoItem({
             </View>
           )}
           {!isSelectionMode && (
-            <TouchableOpacity style={styles.exportBtn} onPress={onExport}>
-              <Text style={styles.exportText}>存到相册</Text>
-            </TouchableOpacity>
+            <View style={styles.itemActions}>
+              <TouchableOpacity style={styles.exportBtn} onPress={onExport}>
+                <Text style={styles.exportText}>存到相册</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.deleteBtn} onPress={onDelete}>
+                <Text style={styles.deleteText}>删除</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
         {isSelectionMode && (
@@ -88,7 +95,7 @@ function VideoItem({
 type SortOrder = 'asc' | 'desc';
 
 export default function VideoListScreen() {
-  const { videos, refreshVideos, setProtectedByIds, toggleProtected, exportVideoToGallery } = useApp();
+  const { videos, refreshVideos, setProtectedByIds, toggleProtected, exportVideoToGallery, deleteVideo } = useApp();
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
@@ -122,12 +129,25 @@ export default function VideoListScreen() {
     setSelectionMode(false);
   }, [selectedIds, setProtectedByIds]);
 
-  const markSelectedUnprotected = useCallback(async () => {
+  const deleteSelected = useCallback(async () => {
     if (selectedIds.size === 0) return;
-    await setProtectedByIds([...selectedIds], false);
+    const ids = [...selectedIds];
+    for (const id of ids) {
+      await deleteVideo(id);
+    }
     setSelectedIds(new Set());
     setSelectionMode(false);
-  }, [selectedIds, setProtectedByIds]);
+  }, [selectedIds, deleteVideo]);
+
+  const exportSelected = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    const ids = [...selectedIds];
+    for (const id of ids) {
+      await exportVideoToGallery(id);
+    }
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+  }, [selectedIds, exportVideoToGallery]);
 
   const exitSelectionMode = useCallback(() => {
     setSelectionMode(false);
@@ -150,6 +170,51 @@ export default function VideoListScreen() {
     [exportVideoToGallery]
   );
 
+  const handleDelete = useCallback(
+    (item: VideoRecord) => {
+      Alert.alert('删除视频', `确定要删除该视频吗？此操作不可恢复。`, [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: () => deleteVideo(item.id),
+        },
+      ]);
+    },
+    [deleteVideo]
+  );
+
+  const handleDeleteSelected = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    Alert.alert(
+      '批量删除',
+      `确定要删除选中的 ${selectedIds.size} 个视频吗？此操作不可恢复。`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: deleteSelected,
+        },
+      ]
+    );
+  }, [selectedIds.size, deleteSelected]);
+
+  const handleExportSelected = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    Alert.alert(
+      '保存到相册',
+      `将选中的 ${selectedIds.size} 个视频保存到系统相册并从应用中删除？`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '确定',
+          onPress: exportSelected,
+        },
+      ]
+    );
+  }, [selectedIds.size, exportSelected]);
+
   const handleToggleProtected = useCallback(
     (item: VideoRecord) => {
       if (selectionMode) {
@@ -169,10 +234,11 @@ export default function VideoListScreen() {
         onToggleSelect={() => toggleSelect(item.id)}
         onToggleProtected={() => handleToggleProtected(item)}
         onExport={() => handleExport(item)}
+        onDelete={() => handleDelete(item)}
         isSelectionMode={selectionMode}
       />
     ),
-    [selectedIds, selectionMode, toggleSelect, handleToggleProtected, handleExport]
+    [selectedIds, selectionMode, toggleSelect, handleToggleProtected, handleExport, handleDelete]
   );
 
   return (
@@ -190,7 +256,7 @@ export default function VideoListScreen() {
               </Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setSelectionMode(true)} style={styles.headerBtn}>
-              <Text style={styles.headerBtnText}>批量保护</Text>
+              <Text style={styles.headerBtnText}>管理</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -203,14 +269,21 @@ export default function VideoListScreen() {
               disabled={selectedIds.size === 0}
               style={[styles.headerBtn, selectedIds.size === 0 && styles.headerBtnDisabled]}
             >
-              <Text style={styles.headerBtnText}>标记保护 ({selectedIds.size})</Text>
+              <Text style={styles.headerBtnText}>保护</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={markSelectedUnprotected}
+              onPress={handleExportSelected}
               disabled={selectedIds.size === 0}
               style={[styles.headerBtn, selectedIds.size === 0 && styles.headerBtnDisabled]}
             >
-              <Text style={styles.headerBtnText}>取消保护</Text>
+              <Text style={styles.headerBtnText}>保存到相册</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleDeleteSelected}
+              disabled={selectedIds.size === 0}
+              style={[styles.headerBtn, styles.headerBtnDanger, selectedIds.size === 0 && styles.headerBtnDisabled]}
+            >
+              <Text style={styles.headerBtnDangerText}>删除</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -259,8 +332,8 @@ const styles = StyleSheet.create({
   itemDuration: { color: '#999', fontSize: 14 },
   protectedBadge: { marginLeft: 'auto', backgroundColor: '#2e7d32', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
   protectedText: { color: '#fff', fontSize: 12 },
+  itemActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
   exportBtn: {
-    marginLeft: 'auto',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 4,
@@ -268,6 +341,16 @@ const styles = StyleSheet.create({
     borderColor: '#64b5f6',
   },
   exportText: { color: '#64b5f6', fontSize: 12 },
+  deleteBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#e57373',
+  },
+  deleteText: { color: '#e57373', fontSize: 12 },
+  headerBtnDanger: {},
+  headerBtnDangerText: { color: '#e57373', fontSize: 14 },
   checkbox: {
     position: 'absolute',
     top: 12,
